@@ -21,6 +21,10 @@ The manuscript source is in `manuscript/`; compile with `pdflatex merenda2026-fw
 
 ## Citation and license
 
-See [CITATION.cff](CITATION.cff) for citation metadata. Version 1.0.0.
+Paper: [10.5281/zenodo.24570929](https://doi.org/10.5281/zenodo.24570929).
+
+Software and experimental results (v1.0.0): [10.5281/zenodo.24570910](https://doi.org/10.5281/zenodo.24570910).
+
+See [CITATION.cff](CITATION.cff) for citation metadata.
 
 Original material is licensed under the [But Not Amazon License 1.0](LICENSE) (`LicenseRef-BNA-1.0`), including the exclusions in Section 10. Third-party material and datasets retain their respective terms.

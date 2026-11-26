@@ -8,3 +8,13 @@ authors:
     given-names: Domenic
     email: dmerenda@contextspine.com
 repository-code: "https://github.com/domthewop/fwfm-compression"
+doi: "10.5281/zenodo.24570910"
+preferred-citation:
+  type: article
+  title: "Sample-Efficient Post-Training Compression of Field-Weighted Factorization Machines via Analytical Main-Effect Compensation"
+  authors:
+    - family-names: Merenda
+      given-names: Domenic
+      email: dmerenda@contextspine.com
+  year: 2026
+  doi: "10.5281/zenodo.24570929"

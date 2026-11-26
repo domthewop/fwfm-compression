@@ -14,7 +14,7 @@
 \newcommand{\tr}{\operatorname{tr}}
 \title{Sample-Efficient Post-Training Compression of Field-Weighted Factorization Machines via Analytical Main-Effect Compensation}
 \author{Domenic Merenda\\\href{mailto:dmerenda@contextspine.com}{\texttt{dmerenda@contextspine.com}}}
-\date{26 November 2026}
+\date{26 November 2026\quad\textbar\quad \href{https://doi.org/10.5281/zenodo.24570929}{DOI: 10.5281/zenodo.24570929}}
 \begin{document}
 \maketitle
 \begin{abstract}
@@ -246,7 +246,7 @@ Criteo&CPU&1&17.89&23.39\\
 The independence guarantee need not hold under field dependence. The empirical comparisons are subject to finite nonconvex factor optimization, incomplete projection convergence, vocabulary truncation, shared partitions and the small number of seeds. Sample-efficiency ratios compare mean distortion on a discrete fit-size grid; they describe calibration requirements for a fixed teacher and are neither per-seed guarantees nor a distribution-free bound. The nuclear-norm results depend on the approximate solver used. Neither production serving nor traffic shift is evaluated.
 \section{Reproducibility and artifact availability}
 \label{sec:reproducibility}
-The source code, experimental protocols, configuration manifests, archived experimental results, and supporting research artifacts are publicly available at \url{https://github.com/domthewop/fwfm-compression}. Zenodo archival DOI: \textit{pending}.
+The source code, experimental protocols, configuration manifests, archived experimental results, and supporting research artifacts are publicly available at \url{https://github.com/domthewop/fwfm-compression}. Archived software and results (v1.0.0): \href{https://doi.org/10.5281/zenodo.24570910}{doi:10.5281/zenodo.24570910}.
 
 The repository contains the confirmatory and follow-up implementations, dataset preparation scripts, recorded seeds and split configurations, environment information and numerical audit outputs. The run configurations identify the sampled datasets and original experimental source versions. Avazu and Criteo must be acquired under their respective distribution and usage terms; the repository excludes raw observations and trained teacher checkpoints. The upstream model-class revision is specified in Section 8.
 
