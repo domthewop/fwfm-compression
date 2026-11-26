@@ -1,0 +1,9 @@
+{
+  "source": "data/criteo/dac/train.txt",
+  "source_rows": 45840617,
+  "sampled_rows": 1513276,
+  "rate": 0.033,
+  "seed": 20261127,
+  "sha256": "6d5f98a4f55c83686c26696111a45f3f67e261bb853529c08c35071a96c72786",
+  "ordered": true
+}

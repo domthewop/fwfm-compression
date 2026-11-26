@@ -1,0 +1,284 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=23mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,amsmath,amssymb,amsthm,booktabs,graphicx,microtype}
+\usepackage[hidelinks,pdfauthor={Domenic Merenda}]{hyperref}
+\usepackage{url}
+\setlength{\textfloatsep}{13pt plus 3pt minus 3pt}
+\setlength{\floatsep}{12pt plus 3pt minus 3pt}
+\newtheorem{proposition}{Proposition}
+\newtheorem{theorem}{Theorem}
+\newcommand{\E}{\mathbb E}
+\newcommand{\R}{\mathbb R}
+\newcommand{\off}{\operatorname{offdiag}}
+\newcommand{\tr}{\operatorname{tr}}
+\title{Sample-Efficient Post-Training Compression of Field-Weighted Factorization Machines via Analytical Main-Effect Compensation}
+\author{Domenic Merenda\\\href{mailto:dmerenda@contextspine.com}{\texttt{dmerenda@contextspine.com}}}
+\date{26 November 2026}
+\begin{document}
+\maketitle
+\begin{abstract}
+Accurate reconstruction of the interaction matrix of a field-weighted factorization machine (FwFM) need not preserve its predictions. We study post-training diagonal-plus-low-rank (DPLR) compression with fixed embeddings. The additive part of the interaction residual can be absorbed into the model's existing linear tables and intercept, leaving a centered bilinear residual. For independent fields with known means, this correction minimizes squared logit error over additive adjustments and yields a covariance-weighted objective. On ordered samples of Avazu and Criteo (1.01 and 1.51 million observations), compensation reduces mean held-out logit MSE by 42--82\% relative to full-moment compression with fixed additive parameters, at ranks 1, 2 and 4 with 80,000 calibration observations. The same baseline's mean fidelity is matched with 80--800 times fewer calibration fit rows on the tested grid. Regularizing additional additive corrections around the analytical solution further reduces error in follow-up experiments. The gains over extended joint distillation are less consistent, and the low-rank scoring kernels tested here are slower than dense scoring.
+\end{abstract}
+\section{Introduction}
+Field-weighted factorization machines (FwFMs) \cite{pan} model categorical feature interactions in click-through rate (CTR) prediction using a separate scalar weight for each pair of fields. Shtoff et al. \cite{shtoff} factorize the field matrix into a diagonal-plus-symmetric-low-rank representation to reduce interaction arithmetic and reuse context terms in item ranking. In their Section 5.4, they compare singular-value spectra of the residual matrices from rank-five nuclear-norm approximation and aggressive pruning. This comparison gives information about a bound on the error; it leaves the effect on the predictions themselves open.
+
+Consider a fitted FwFM whose embeddings must remain fixed during compression. Given a small unlabeled calibration sample, the aim is to approximate the original logits using a smaller interaction representation. Coefficient error depends on the scaling of the embedding tables, even when the predictor is unchanged. Moreover, the cost of a coefficient residual depends on the distribution of embedding products. The existing categorical linear terms provide another degree of freedom: part of the interaction residual can be represented exactly by changing those terms before fitting the compressed coefficients.
+
+We first construct a counterexample to squared coefficient-error minimization and derive an exact main-effect correction for DPLR-FwFM. The population analysis gives an independence guarantee and an identity for the error introduced by estimating field means. We then compare analytical compensation, full-moment objectives and anchored ridge correction with iterative distillation on Avazu and Criteo, measuring fidelity, calibration size and compression cost.
+\section{Related work}
+The FwFM architecture of Pan et al. \cite{pan} assigns interaction weights to pairs of fields; the DPLR formulation of Shtoff et al. \cite{shtoff} reduces the cost of evaluating those weights. Their post-hoc matrix approximation experiment motivates our choice to compare coefficients and logits separately. TensorFM \cite{tensorfm} extends low-rank field interactions to higher orders. KD-DAGFM \cite{dagfm} uses knowledge distillation to transfer interaction information from a teacher to a compact CTR model. Here the student's embedding tables are inherited from the teacher, so the remaining approximation problem concerns field coefficients and additive terms.
+
+Gollob's additive and multiplicative ANOVA model \cite{gollob} combines factorized interactions with analysis of variance. The zero-mean construction of Durrande et al. \cite{durrande} and the functional ANOVA purification of Lengerich et al. \cite{lengerich} are particularly relevant to separating lower-order effects from interactions. Hooker's treatment of dependent inputs \cite{hooker} clarifies why marginal centering alone need not give an orthogonal decomposition. The ridge method in Section~\ref{sec:ridge} uses the variable-projection principle of Golub and Pereyra \cite{golub} to eliminate linear parameters.
+
+Activation-aware and data-dependent low-rank compression have been studied by Masana et al. \cite{masana} and Zhang and Saab \cite{zhangsaab}. Post-training layer-wise calibration \cite{lazarevich} and the ridge-based parameter compensation in CORP \cite{corp} are also related. The application developed here is specific to the bilinear field residual: its additive part is available analytically and can be stored in the original FwFM linear tables. The contribution lies in this specialization and its experimental assessment; the centering and projection tools are established methods.
+\section{Problem formulation}
+Let $x=(x_1,\ldots,x_m)$ contain one categorical value per field. Each field has an embedding $v_i(x_i)\in\R^d$ and scalar additive term $\ell_i(x_i)$. A trained FwFM logit is
+\begin{equation}
+ f(x)=b+\sum_i\ell_i(x_i)+\sum_{i<j}R_{ij}v_i(x_i)^\top v_j(x_j),\quad R=R^\top,\ R_{ii}=0.
+ \label{eq:teacher}
+\end{equation}
+We restrict the student field coefficients to $\widehat R=\off(U\operatorname{diag}(s)U^\top)$, where $U\in\R^{m\times r}$, $s\in\{-1,1\}^r$, and $\off$ sets the diagonal to zero. Here $r$ denotes the rank budget of the factorized component, not necessarily the matrix rank of $\widehat R$. Signed magnitudes can be absorbed into the factor columns. The interaction score can be evaluated as
+\begin{equation}
+ \tfrac12\sum_{k=1}^r s_k\left(\left\|\sum_i U_{ik}v_i\right\|^2-\sum_i U_{ik}^2\|v_i\|^2\right),
+\end{equation}
+with $O(mrd)$ arithmetic, as in the established DPLR model. The embedding and additive tables remain the same size.
+
+Write $E=R-\widehat R$, $e=(E_{ij})_{i<j}$, $z(x)=(v_i^\top v_j)_{i<j}$, and $p=m(m-1)/2$. With fixed additive parameters, the exact population squared-logit risk is
+\begin{equation}
+ \mathcal L_{\rm raw}(E)=\E[(e^\top z)^2]=e^\top \E[zz^\top]e.
+ \label{eq:raw}
+\end{equation}
+Equation~\eqref{eq:raw} is the usual squared-logit reconstruction objective in pair-feature coordinates. Its Gram matrix depends on the embeddings and the data distribution and is generally anisotropic.
+\begin{proposition}[Rescaling invariance]
+For any nonzero field scalars $c_i$, replacing $v_i$ by $c_iv_i$ and $R_{ij}$ by $R_{ij}/(c_ic_j)$ preserves the teacher function. Mapping $U_{ik}$ to $U_{ik}/c_i$ similarly preserves every DPLR student's interaction score, but a coefficient approximation norm need not remain unchanged.
+\end{proposition}
+\begin{proof}
+Substitution into each pair product cancels the scalars. The mapping on $U$ is invertible. The residual coefficients scale by $1/(c_ic_j)$, whereas $z_{ij}$ scales by $c_ic_j$, so $e^\top z$ is invariant. The squared coefficient error, for example, weights each pair by $1/(c_i^2c_j^2)$ after rescaling. Fixed bounds on numerical factors can break this invariance in the practical solver.
+\end{proof}
+\paragraph{A four-field counterexample.} Let $S_1,\ldots,S_4$ be independent Rademacher variables, $v_1=S_1(1,0)^\top$, $v_2=S_2(1,0)^\top$, $v_3=S_3(0,1)^\top$, $v_4=S_4(0,1)^\top$, and only $R_{12}=R_{34}=1$ nonzero in the upper triangle. For a signed rank-one factor $a$, put $x=|a_1a_2|$ and $y=|a_3a_4|$. Its squared off-diagonal coefficient error is bounded below by
+\begin{align}
+ (1-x)^2+(1-y)^2+4xy &=1+(x+y-1)^2+2xy\nonumber\\ &\ge 1.
+\end{align}
+The cross-pair bound follows from $(a_1^2+a_2^2)(a_3^2+a_4^2)\ge4xy$. The minimum 1 is attained by keeping one block and dropping the other. At every global minimum exactly one within-block product matches its target, and the other is zero. Since cross-block inner products vanish, functional MSE is 1. In contrast $a_i=1$ for all $i$ with positive sign gives coefficient error 4 and functional MSE zero. The counterexample concerns squared Frobenius approximation (up to the factor of two from symmetry); the nuclear-norm criterion is examined separately on a restricted factor slice in Section~\ref{sec:landscapes}.
+\section{Analytical compensation}
+\begin{proposition}[Pointwise folding]\label{prop:fold}
+Choose arbitrary field vectors $\mu_i\in\R^d$. Let $u_i=v_i-\mu_i$, $h_i=\sum_{j\ne i}E_{ij}\mu_j$, and $c=\sum_{i<j}E_{ij}\mu_i^\top\mu_j$. Define the student with the same embeddings, field matrix $\widehat R$, and
+\begin{equation}
+ \widehat\ell_i(x_i)=\ell_i(x_i)+v_i(x_i)^\top h_i,\qquad \widehat b=b-c.
+\end{equation}
+Then for every input, regardless of field dependence,
+\begin{equation}
+ f(x)-\widehat f(x)=q(x)=\sum_{i<j}E_{ij}u_i^\top u_j.\label{eq:fold}
+\end{equation}
+\end{proposition}
+\begin{proof}
+Expand the right side. The original pairwise residual is $\sum_{i<j}E_{ij}v_i^\top v_j$. The two cross terms sum to $-\sum_i v_i^\top h_i$ and the constant term is $c$. These are precisely the changes in the additive tables and intercept. Each correction depends on only one field's category, so it can be precomputed into the existing table. No additional scoring operations are introduced by the fold.
+\end{proof}
+\begin{theorem}[Independent-field population guarantee]\label{thm:ind}
+Suppose fields are jointly independent, $\mu_i=\E[v_i]$, and $\Sigma_i=\E[u_i u_i^\top]$ exists. For fixed $E$, the fold minimizes population squared logit error over all square-integrable additive adjustments including an intercept, and
+\begin{align}
+ \mathcal L_{\rm centered}(E)&=\sum_{i<j}E_{ij}^2\tr(\Sigma_i\Sigma_j),\label{eq:cov}\\
+ \mathcal L_{\rm raw}(E)-\mathcal L_{\rm centered}(E)&=\sum_i h_i^\top\Sigma_i h_i+c^2\ge0.\label{eq:gain}
+\end{align}
+\end{theorem}
+\begin{proof}
+For any square-integrable function of one field, the inner product with every centered bilinear term is zero: conditioning on that field leaves at least one independent zero-mean factor. Thus $q$ is orthogonal to all additive adjustments and constants. Distinct unordered centered pairs are orthogonal by the same argument. A pair's second moment is $\E[(u_i^\top u_j)^2]=\tr(\Sigma_i\Sigma_j)$. Finally the raw residual equals $q+\sum_i u_i^\top h_i+c$. Orthogonality of the summands gives both identities and the minimizing property.
+\end{proof}
+\paragraph{Estimated means.} Conditional on the calibration sample, $E$ and $\widehat\mu_i$ are fixed, even if the former was fit using that sample. Under the same independent test-field assumptions set $\delta_i=\widehat\mu_i-\mu_i$, $k_i=\sum_{j\ne i}E_{ij}\delta_j$, $c_\delta=\sum_{i<j}E_{ij}\delta_i^\top\delta_j$. The residual with estimated means is $q-\sum_i u_i^\top k_i+c_\delta$. Hence the exact excess error relative to population means at the same coefficients is
+\begin{equation}
+ \mathcal L(E;\widehat\mu)-\mathcal L(E;\mu)=\sum_i k_i^\top\Sigma_i k_i+c_\delta^2.
+\end{equation}
+For independent identically distributed calibration rows with fixed embeddings, $\E\|\delta_i\|^2=\tr(\Sigma_i)/n$. The excess-error identity concerns mean estimation at fixed residual coefficients. Extending it to the generalization of fitted coefficients would require additional assumptions; the sample-size ratios reported below are empirical.
+
+\paragraph{Dependence.} For a Rademacher $X$ let scalar embeddings be $v_1=1+X$ and $v_2=1-X$ with $E_{12}=1$. The raw product is identically zero, yet the marginally centered residual is $-1$. Compensation can therefore increase distortion under dependence, even though Proposition~\ref{prop:fold} still holds. In this case an intercept adjustment would suffice to remove the residual. More generally, dependent fields may require an additional additive projection.
+
+\subsection{A shifted four-field example}\label{sec:landscapes}
+To examine nonzero embedding means, retain the interaction matrix and sign variables of the four-field example and set $v_i=u_i+(1,0)^\top$, where $u_i$ are the original zero-mean embeddings. Enumerate all 16 equally probable sign configurations and restrict the positive rank-one factor to $a=(s,s,t,t)^\top$, with $0\le s,t\le1.35$. Here $s,t$ are factor amplitudes. The off-diagonal residual is $E_{12}=1-s^2$, $E_{34}=1-t^2$ and $E_{ij}=-st$ across blocks. Figure~\ref{fig:landscapes} plots four criteria on this common slice: the nuclear norm examined by Shtoff et al.\ \cite{shtoff}, squared Frobenius error, frozen-additive logit MSE and centered logit MSE. Each panel has its own vertical scale.
+
+By Theorem~\ref{thm:ind}, the centered objective is $(1-s^2)^2+(1-t^2)^2$ and vanishes at $(1,1)$. Both matrix criteria admit slice minima at $(1,0)$ and $(0,1)$; the representative solution $(1,0)$ has frozen-additive logit MSE 2. At $(1,1)$ the folded model has zero logit MSE, with residual nuclear norm 4 compared with 2 at the matrix solution (Figure~\ref{fig:spectra}). These statements describe the constructed population and the stated two-dimensional slice. Appendix~\ref{app:contours} includes a population ridge control and compares the fitted solutions using the same prediction metric.
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=\linewidth]{../figures/01_landscapes.pdf}
+\caption{Objective surfaces for the shifted four-field population. Coordinates $x,y$ correspond to $s,t$ in the text. White markers denote slice minima; the raw functional minimum is located numerically. The nuclear-norm criterion follows the motivation of \cite{shtoff}, Section 5.4. Objective heights use separate scales.}
+\label{fig:landscapes}
+\end{figure}
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=\linewidth]{../figures/04_residual_spectra.pdf}
+\caption{Residual matrices and singular-value spectra for the shifted four-field population. The compensated model has zero population logit MSE with a larger coefficient residual. The comparison uses the synthetic matrices defined here and is motivated by Figure 2 of \cite{shtoff}.}
+\label{fig:spectra}
+\end{figure}
+
+\section{Compression objectives and implementation}
+Let $Z$ have rows $z(x)^\top$ on the calibration sample; $Z_c$ uses empirical centered embeddings. The raw full-moment and centered full-moment objectives are $e^\top Z^\top Ze/n$ and $e^\top Z_c^\top Z_ce/n$. The latter is the exact empirical squared-logit objective of the analytically folded student in real arithmetic. The covariance variant replaces $Z_c^\top Z_c/n$ by the diagonal weights $\tr(\widehat\Sigma_i\widehat\Sigma_j)$, motivated by Theorem~\ref{thm:ind}; this is a lower-dimensional approximation under dependence. RMS objectives weight pair residuals by the product of field second-moment traces (raw or centered with a numerical floor). Covariance statistics require $O(md^2)$ storage, versus $O(p^2)$ for a full Gram matrix. Pair-feature matrices can be avoided for the covariance objective; the implementation materializes them for full moments and projection.
+
+We fit each objective by bounded L-BFGS-B (up to 1,500 iterations) from four initializations/sign patterns, including a spectral initialization and seeded random starts. For conditioning, pair coefficients are rescaled by products of field RMS norms, with a floor of 5\% of the median raw RMS (and an absolute floor); the objective is transformed consistently. The factor cap in physical coordinates is $8\max(1,\sqrt{\max_{ij}|R_{ij}|})$. Factor fitting is nonconvex, and different scalings can change solver trajectories. The nuclear-norm control uses a smooth approximation to the criterion of \cite{shtoff} in native coefficient coordinates.
+\subsection{Regularized additive projection}\label{sec:ridge}
+Let $A$ be the categorical one-hot design matrix, including all field blocks, and $Z_\star$ denote either $Z$ or $Z_c$. For $\lambda>0$ solve the multi-response ridge problem
+\begin{equation}
+ \min_{b_a,B}\|Z_\star-\mathbf 1 b_a^\top-AB\|_F^2+\lambda\|B\|_F^2.
+\end{equation}
+The intercept is unpenalized. Let $H_\lambda=Z_\star-\mathbf 1 b_a^\top-AB$. By linearity of the exact ridge solution, the profiled scalar objective for any fixed $e$ is
+\begin{equation}
+ e^\top G_\lambda e,\quad G_\lambda=(H_\lambda^\top H_\lambda+\lambda B^\top B)/n.
+\end{equation}
+The extra additive corrections are $Be$ and $b_a^\top e$. For centered features these corrections are added after analytical folding. In this case the ridge penalty is on departures from the analytical correction; for raw features it is on the entire additive adjustment. The two penalties therefore define different objectives. Categories absent from calibration receive zero extra fitted correction. We approximate the multi-response solution with cyclic block coordinate updates over categorical fields; a finite-sweep $G_\lambda$ evaluates the resulting penalized objective and upper bounds the exact profiled value for fixed $e$. The unregularized control uses cyclic categorical projections on centered features.
+\section{Experimental design}
+\begin{table}[ht]
+\centering\small
+\caption{Sample and partition sizes. Criteo partitions follow original file order; the time sequence was not independently verified.}
+\begin{tabular}{lrr}\toprule
+& Avazu & Criteo DAC\\\midrule
+Original labeled rows&40,428,967&45,840,617\\
+Sampled rows&1,010,453&1,513,276\\
+Teacher training&656,794&983,629\\
+Early-stopping validation&101,045&151,328\\
+Calibration partition&101,046&151,327\\
+Held-out test&151,568&226,992\\
+Fields / pairs&22 / 231&39 / 741\\
+Vocabulary entries&25,010&120,395\\\bottomrule
+\end{tabular}\label{tab:data}
+\end{table}
+\paragraph{Data.} Rows are sampled by independent Bernoulli selection, retaining original order: Avazu at rate 0.025 (seed 20261126), Criteo Display Advertising Challenge at 0.033 (seed 20261127). The sources are the \href{https://www.kaggle.com/competitions/avazu-ctr-prediction/data}{Avazu competition} and the \href{https://www.kaggle.com/datasets/mrkmakr/criteo-dataset}{Criteo DAC mirror}. Avazu covers ten dates; ID is removed and hour is recoded to hour-of-day. For Criteo, the 13 numerical fields are discretized into $\lfloor(\log x)^2\rfloor$ for $x>2$ and separate small-value categories otherwise; the remaining 26 fields are categorical. Vocabularies are fitted on training rows with minimum count 5, per-field cap 200,000 and a per-field unknown category. Missing values receive an explicit token before vocabulary filtering. We use this preprocessing for all comparisons within our protocol. Table~\ref{tab:data} gives the contiguous 65/10/10/15\% splits. A seed-specific permutation reserves 10\% of the calibration partition for unlabeled model selection; the fit samples are nested within the remainder.
+
+\paragraph{Teachers and controls.} The main experiments use seeds 41--45, dimension 8, AdamW with learning rate 0.003 and weight decay 0.001, batch size 2,048, and up to 20 epochs with early stopping on validation log loss (patience 4). We evaluate ranks 1, 2 and 4 and calibration fit sizes of 100, 500, 1,000, 5,000, 10,000, 50,000 and 80,000. Controls comprise raw and compensated rank zero, RMS and full moments, approximate nuclear loss, top-magnitude pruning (approximately $mr+r$ retained pairs), centered covariance and unregularized additive projection. Separately trained supervised DPLR serves as a labeled-accuracy control.
+
+From the raw and centered full-moment initializations, we fit additive parameters alone or jointly with factors, keeping embeddings and signs fixed. Refinement uses Adam and squared-logit or Bernoulli KL distillation for up to 50 epochs; checkpoints are selected by unlabeled validation, with test labels reserved for evaluation. The ridge follow-up tests $\lambda\in\{1,10,100\}$ at fit sizes 1,000 and 10,000, ranks 1 and 2, and 50 categorical sweeps. Unlabeled validation MSE selects $\lambda$ separately for each method. Sensitivity runs use seeds 41--43, dimensions 8, 16 and 32, learning rate 0.0005, weight decay 0.01, and up to 30 epochs.
+
+\paragraph{Metrics.} We measure held-out mean squared logit difference to the teacher, teacher-to-student Bernoulli KL, labeled AUC and log loss, wall time and precision. For logits $t,s$, the KL is the Bregman divergence of $\log(1+\exp(s))$, whose second derivative is at most $1/4$; hence $D_{\rm KL}\le(t-s)^2/8$. AUC is evaluated separately.
+
+Avazu was used in exploratory development. The initial Criteo results follow the fixed confirmatory protocol; later experiments reuse those partitions. We average over training seeds and make paired comparisons within seed. The resulting variation is conditional on the fixed datasets, and related configurations are not treated as independent trials. Source and dataset hashes accompany the results (Section~\ref{sec:reproducibility}).
+\section{Results}
+\begin{table}[ht]
+\centering\small
+\caption{Mean held-out logit MSE at 80,000 fit rows. Reduction is relative to raw full moments; range is the min--max paired relative reduction across five seeds.}
+\begin{tabular}{llrrrr}\toprule
+Dataset&Rank&Raw full&Centered full&Reduction&Seed range\\\midrule
+Avazu&1&0.022029&0.004057&81.6\%&77.6--85.1\%\\
+&2&0.006658&0.002075&68.8\%&52.9--80.1\%\\
+&4&0.001423&0.000609&57.2\%&49.7--63.4\%\\
+Criteo&1&0.019248&0.006971&63.8\%&61.5--67.8\%\\
+&2&0.009278&0.004625&50.2\%&41.6--58.6\%\\
+&4&0.004312&0.002521&41.5\%&33.4--49.0\%\\\bottomrule
+\end{tabular}\label{tab:primary}
+\end{table}
+\paragraph{Independent dataset validation.} At 80,000 fit rows, compensation lowers held-out MSE in all 30 matched comparisons (Table~\ref{tab:primary}); across all seven sizes it wins 204 of 210 comparisons. On Criteo the reductions exceed the predeclared 20\% target at low rank. Folding alone reduces rank-zero MSE from 0.606845 to 0.097302 on Avazu and from 0.292510 to 0.103503 on Criteo. Comparison with Table~\ref{tab:primary} shows the additional contribution of the low-rank interactions. At rank one, our approximate nuclear-norm control gives MSE 0.154120 and 0.046044 respectively. The reductions from that control to centered full moments are 97.4\% and 84.9\% (Figure~\ref{fig:baselinecomparison}). All methods in this comparison use the same fitted teachers; the nuclear-norm control approximates the criterion studied by Shtoff et al.\ \cite{shtoff}.
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=\linewidth]{../figures/03_empirical_comparison.pdf}
+\caption{Rank-one held-out logit MSE in the confirmatory runs. Diamonds show means across five seeds, dots the individual seeds, and vertical lines their ranges. Calibration-based objectives use 80,000 fit observations; magnitude pruning uses a comparable interaction-parameter budget without calibration fitting. The nuclear-norm control is an approximate implementation of the criterion from \cite{shtoff}. Vertical axes are logarithmic.}
+\label{fig:baselinecomparison}
+\end{figure}
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\linewidth]{../analysis/generated/calibration.png}
+\caption{Mean test distortion over five seeds versus number of calibration fit rows (log scales). Raw joint distillation is evaluated only at 1K, 10K and 80K. Points share nested calibration samples and the same test set.}
+\label{fig:cal}
+\end{figure}
+\paragraph{Calibration efficiency.} The horizontal separation of the raw and centered curves in Figure~\ref{fig:cal} is especially pronounced at low ranks. To match the mean test MSE of raw full moments fit on 80,000 rows, centered full moments require 100/500/500 rows for Avazu ranks 1/2/4, and 100/500/1,000 for Criteo. The ratios of 80--800 concern calibration fit rows and means on the tested grid. Comparisons with joint distillation are more mixed. On Criteo, at ranks 2/4, compensation with 5,000 fit rows achieves MSE 0.004706/0.002587, compared with 0.005003/0.003161 for raw joint distillation with 80,000 fit rows. Avazu does not show this advantage. Criteo rank-one centered covariance stays near 0.0087 even with 100 fit rows, consistent with a possible statistical benefit from estimating simpler moments.
+\begin{table}[ht]
+\centering\small
+\caption{Task metrics at 80K fit rows, averaged over five seeds. Supervised DPLR is trained separately on labeled data.}
+\begin{tabular}{lrrrr}\toprule
+&\multicolumn{2}{c}{Avazu}&\multicolumn{2}{c}{Criteo}\\
+Model&AUC&Log loss&AUC&Log loss\\\midrule
+Teacher&.723802&.409472&.778151&.472177\\
+Centered rank 1&.723007&.409894&.776942&.473238\\
+Centered rank 2&.723075&.409817&.777491&.472785\\
+Centered rank 4&.723815&.409482&.777847&.472465\\
+Centered joint rank 2&.723927&.409426&.777528&.472709\\
+Supervised rank 2&.727915&.407733&.778779&.471082\\\bottomrule
+\end{tabular}\label{tab:task}
+\end{table}
+\paragraph{Task metrics.} At ranks 2 and 4, the mean labeled metrics remain close to the teacher (Table~\ref{tab:task}). Criteo rank one exceeds the predeclared limits of 0.001 AUC decrease and 0.001 log-loss increase on average. Both higher ranks satisfy both limits for every Criteo seed. Avazu ranks 1 and 2 satisfy the limits on average and in four of five seeds individually at each rank. Separately trained DPLR can achieve better labeled accuracy than the teacher.
+
+\paragraph{Iterative refinement.} Centered initialization helps early in distillation; the differences shrink or reverse with longer refinement. At 80K, centered joint refinement reduces mean MSE relative to raw joint by 13.9\%/13.8\% at Avazu ranks 1/2 and increases it by 12.4\% at rank 4. On Criteo the reductions are 11.2\%, 15.8\% and 19.9\%. In selected Avazu rank-one configurations the median paired ratio of recorded preparation-plus-refinement times exceeds two, using a target within 5\% of the raw 50-epoch best validation MSE. Criteo does not meet this speedup target. These sums of recorded component times are distinct from the standalone timings below.
+\begin{table}[ht]
+\centering\small
+\caption{Regularized follow-up. Mean test MSE; validation-selected $\lambda$ per seed and method.}
+\begin{tabular}{llrrrr}\toprule
+Dataset&Rank&Fit rows&Raw ridge&Anchored ridge&Reduction\\\midrule
+Avazu&1&1,000&.004064&.001979&51.3\%\\
+&1&10,000&.002625&.001512&42.4\%\\
+&2&1,000&.002286&.001417&38.0\%\\
+&2&10,000&.001600&.000979&38.8\%\\
+Criteo&1&1,000&.010205&.006474&36.6\%\\
+&1&10,000&.006347&.005357&15.6\%\\
+&2&1,000&.006923&.004494&35.1\%\\
+&2&10,000&.004421&.003648&17.5\%\\\bottomrule
+\end{tabular}\label{tab:ridge}
+\end{table}
+\paragraph{Anchored regularization.} Anchoring the ridge adjustment at the analytical solution lowers test MSE in all 40 paired comparisons (Table~\ref{tab:ridge}). All 240 ridge candidates reach the 50-sweep limit with nonzero optimality residuals, so the comparison is between finite-budget solvers. At rank one with 10K observations, mean standalone full-moment compensated compression takes 53.8 ms on Avazu and 151.3 ms on Criteo; a compensated ridge fit takes 4.11 s and 37.28 s. These timings include feature extraction, moments, solving and folding, and exclude training, data loading, evaluation and the total cost of hyperparameter selection. The additional ridge correction reduces distortion at substantially greater compression cost.
+\section{Sensitivity, implementation and limits}
+\begin{table}[ht]
+\centering\small
+\caption{Mean distortion reductions against raw full moments, 10K fit rows, alternative training, three seeds.}
+\begin{tabular}{rrrrr}\toprule
+Dimension&Avazu $r=1$&Avazu $r=2$&Criteo $r=1$&Criteo $r=2$\\\midrule
+8&91.1\%&77.1\%&84.6\%&64.2\%\\
+16&88.1\%&65.8\%&82.5\%&58.9\%\\
+32&79.1\%&60.5\%&67.4\%&56.0\%\\\bottomrule
+\end{tabular}\label{tab:sens}
+\end{table}
+\paragraph{Teacher sensitivity.} Early stopping selects epoch one for all ten original teachers. With a lower learning rate and stronger weight decay, the selected epochs for all 18 alternative teachers are 2--5, with no consistent improvement in task metrics. Table~\ref{tab:sens} shows that the distortion reduction persists at dimensions 16 and 32. The centered objective wins all 72 matched comparisons across the tested dimensions, ranks, sample sizes and seeds. These experiments reuse the original partitions and vary training settings without an exhaustive accuracy search.
+
+\paragraph{Upstream implementation.} We transfer fitted Criteo parameters to Yahoo's \href{https://github.com/michaelviderman/pytorch-fm}{public FwFM, DPLR and pruning classes} (revision \texttt{eee4f2242d7440bdf4dd162d4d7d3e91a064ffea}). On 1,024 rows the maximum absolute logit discrepancy is $9.54\times10^{-7}$. Training the native classes with our own protocol (three seeds, sparse gradients disabled, AdamW) yields mean AUC 0.781524 for dense and 0.777566/0.777759 for ranks 1/2. The comparison verifies scoring equivalence with shared parameters and compares training under matched conditions. Reproducing the original published experiments would also require their initialization, partitions, training and tuning procedures, and serving pipeline.
+\begin{table}[ht]
+\centering\small
+\caption{FP32 eager PyTorch scoring latency in microseconds (mean of per-seed medians), rank-one analytical student. Resident inputs; per-call wall time, synchronized GPU.}
+\begin{tabular}{llrrr}\toprule
+Dataset&Device&Batch&Dense&Rank 1\\\midrule
+Avazu&CPU&1&16.77&21.91\\
+&CPU&1,024&100.63&133.85\\
+&RTX 5090&1&49.95&69.66\\
+&RTX 5090&1,024&53.17&71.23\\
+Criteo&CPU&1&17.89&23.39\\
+&CPU&1,024&149.87&192.06\\
+&RTX 5090&1&52.34&74.35\\
+&RTX 5090&1,024&66.09&75.70\\\bottomrule
+\end{tabular}\label{tab:lat}
+\end{table}
+\paragraph{Serving latency.} The low-rank kernels in Table~\ref{tab:lat} are slower than dense scoring in every listed configuration, despite their lower arithmetic complexity. Both kernels precompute fixed coefficients. Timing excludes host-device transfer and uses warmup, 100 repetitions at each batch, four CPU threads, PyTorch 2.11.0+cu128 and an NVIDIA RTX 5090. The eager kernels omit the query-level context caching of the original DPLR serving architecture. These measurements therefore characterize the batch-scoring implementation used here. The predeclared 20\% latency-reduction target is unmet. Parameter savings concern field interactions; the much larger embedding and main-effect tables retain their sizes.
+
+\paragraph{Numerical checks and limitations.} All 1,520 applicable confirmatory result audits and 582 applicable follow-up/compatibility result audits pass the recorded checks. The FP32 reference uses a bounded test subset, with finiteness checked on the full test partition. These totals count result records. Reduced-precision outputs are finite, although the maximum absolute BF16 deviations from FP32 exceed 0.39 on both datasets.
+
+The independence guarantee need not hold under field dependence. The empirical comparisons are subject to finite nonconvex factor optimization, incomplete projection convergence, vocabulary truncation, shared partitions and the small number of seeds. Sample-efficiency ratios compare mean distortion on a discrete fit-size grid; they describe calibration requirements for a fixed teacher and are neither per-seed guarantees nor a distribution-free bound. The nuclear-norm results depend on the approximate solver used. Neither production serving nor traffic shift is evaluated.
+\section{Reproducibility and artifact availability}
+\label{sec:reproducibility}
+The source code, experimental protocols, configuration manifests, archived experimental results, and supporting research artifacts are publicly available at \url{https://github.com/domthewop/fwfm-compression}. Zenodo archival DOI: \textit{pending}.
+
+The repository contains the confirmatory and follow-up implementations, dataset preparation scripts, recorded seeds and split configurations, environment information and numerical audit outputs. The run configurations identify the sampled datasets and original experimental source versions. Avazu and Criteo must be acquired under their respective distribution and usage terms; the repository excludes raw observations and trained teacher checkpoints. The upstream model-class revision is specified in Section 8.
+
+Run \texttt{python analysis/analyze.py} from the repository root to regenerate numerical summaries and the calibration figure without retraining. Run \texttt{python figures/make\_figures.py} to produce the synthetic surfaces, contours, residual spectra, empirical baseline comparison and synthetic minima CSV. The mathematical check script (\texttt{analysis/check\_math.py}) exercises the identities and counterexamples. The benchmark protocols describe data preparation, teacher training, compression and evaluation. LaTeX source is included for the manuscript.
+
+Numerical values and timings may differ across hardware and software environments because of floating-point arithmetic and finite-budget optimization. The archived outputs allow regeneration of the reported results. Independent third-party experimental replication remains outstanding.
+\section{Conclusion}
+The field-interaction matrix alone can be a misleading target when the aim is to preserve the logits of a fitted FwFM. Mean compensation uses the existing additive parameters to absorb a part of the interaction residual; under independent fields the remaining error has a simple covariance-weighted form. The Avazu and Criteo experiments show that this correction can substantially reduce distortion at a fixed rank, even with limited calibration data. Anchored ridge offers a further reduction at higher compression cost. The observed inference timings and dependence counterexample point to two distinct questions for future work: the performance of cache-aware serving kernels and the estimation of interactions under dependent fields.
+
+\begin{thebibliography}{20}\small
+\bibitem{pan} J. Pan et al. Field-weighted factorization machines for click-through rate prediction in display advertising. \emph{WWW}, 2018. \href{https://doi.org/10.1145/3178876.3186040}{doi:10.1145/3178876.3186040}.
+\bibitem{shtoff} A. Shtoff, M. Viderman, N. Haramaty-Krasne, O. Somekh, A. Raviv, and T. Ban. Low rank field-weighted factorization machines for low latency item recommendation. \emph{RecSys}, 2024. \href{https://arxiv.org/abs/2408.00801}{arXiv:2408.00801}.
+\bibitem{tensorfm} A. Mazzetto et al. tensorFM: Low-rank approximations of cross-order feature interactions. 2026. \href{https://arxiv.org/abs/2602.15229}{arXiv:2602.15229}.
+\bibitem{dagfm} Z. Tian et al. Directed acyclic graph factorization machines for CTR prediction via knowledge distillation. 2022. \href{https://arxiv.org/abs/2211.11159}{arXiv:2211.11159}.
+\bibitem{gollob} H. F. Gollob. A statistical model which combines features of factor analytic and analysis of variance techniques. \emph{Psychometrika}, vol. 33, pp. 73--115, 1968. \href{https://doi.org/10.1007/BF02289676}{doi:10.1007/BF02289676}.
+\bibitem{durrande} N. Durrande, D. Ginsbourger, O. Roustant, and L. Carraro. ANOVA kernels and RKHS of zero mean functions for model-based sensitivity analysis. \emph{J. Multivariate Analysis}, vol. 115, pp. 57--67, 2013. \href{https://doi.org/10.1016/j.jmva.2012.08.016}{doi:10.1016/j.jmva.2012.08.016}.
+\bibitem{hooker} G. Hooker. Generalized functional ANOVA diagnostics for high-dimensional functions of dependent variables. \emph{J. Comput. Graph. Stat.}, vol. 16, no. 3, pp. 709--732, 2007. \href{https://doi.org/10.1198/106186007X237892}{doi:10.1198/106186007X237892}.
+\bibitem{lengerich} B. J. Lengerich, S. Tan, C.-H. Chang, G. Hooker, and R. Caruana. Purifying interaction effects with the functional ANOVA: An efficient algorithm for recovering identifiable additive models. \emph{AISTATS}, pp. 2402--2412, 2020. \href{https://proceedings.mlr.press/v108/lengerich20a.html}{PMLR 108}.
+\bibitem{golub} G. H. Golub and V. Pereyra. The differentiation of pseudo-inverses and nonlinear least squares problems whose variables separate. \emph{SIAM J. Numer. Anal.}, vol. 10, no. 2, pp. 413--432, 1973. \href{https://doi.org/10.1137/0710036}{doi:10.1137/0710036}.
+\bibitem{masana} M. Masana, J. van de Weijer, L. Herranz, A. D. Bagdanov, and J. M. Alvarez. Domain-adaptive deep network compression. \emph{ICCV}, pp. 4289--4297, 2017. \href{https://openaccess.thecvf.com/content_iccv_2017/html/Masana_Domain-Adaptive_Deep_Network_ICCV_2017_paper.html}{CVF Open Access}.
+\bibitem{zhangsaab} S. Zhang and R. Saab. Theoretical guarantees for low-rank compression of deep neural networks. \emph{Applied and Computational Harmonic Analysis}, 2026. \href{https://doi.org/10.1016/j.acha.2025.101837}{doi:10.1016/j.acha.2025.101837}.
+\bibitem{lazarevich} I. Lazarevich et al. Post-training deep neural network pruning via layer-wise calibration. \emph{ICCV Workshops}, 2021. \href{https://openaccess.thecvf.com/content/ICCV2021W/LPCV/html/Lazarevich_Post-Training_Deep_Neural_Network_Pruning_via_Layer-Wise_Calibration_ICCVW_2021_paper.html}{CVF Open Access}.
+\bibitem{corp} B. Zhang and B. Yang. CORP: Closed-form one-shot representation-preserving structured pruning. 2026. \href{https://arxiv.org/abs/2602.05243}{arXiv:2602.05243v3}.
+\end{thebibliography}
+\clearpage
+\appendix
+\section{Supplementary objective contours}\label{app:contours}
+Figure~\ref{fig:contours} extends the shifted four-field factor slice in Figure~\ref{fig:landscapes} with a zero-anchored ridge control. Ridge uses an unpenalized intercept, the four orthonormal Rademacher main effects, unit penalty on their coefficients and population-averaged squared error. This is exact ridge profiling on the small synthetic population. Under independence, the centered residual has zero additive projection, so analytical-anchored ridge refinement coincides with the centered objective. The bar panel reports population logit MSE with each selected model's own additive correction, where applicable. We enumerate all sign configurations and minimize numerically on the two-dimensional slice. The matrix controls use the representative solution $(1,0)$.
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{../figures/02_contours.pdf}
+\caption{Objective contours and population logit MSE for the shifted four-field example. Color scales are objective-specific; stars mark selected slice minima. The bar panel evaluates each solution on the common population metric.}
+\label{fig:contours}
+\end{figure}
+\end{document}

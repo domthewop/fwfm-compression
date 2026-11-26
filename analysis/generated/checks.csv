@@ -1,0 +1,13 @@
+dataset,phase,records,audits_pass,audits_fail,max_serving_error
+avazu,confirm,780,760,0,2.896988773537501e-05
+avazu,ridge_d8,195,180,0,7.161130275878946e-06
+avazu,sensitivity_d8,45,36,0,1.1464752169842995e-06
+avazu,sensitivity_d16,45,36,0,9.439709116598748e-07
+avazu,sensitivity_d32,45,36,0,1.1477357926281684e-06
+criteo,confirm,780,760,0,1.4131475999157315e-05
+criteo,ridge_d8,195,180,0,1.8249251549917744e-06
+criteo,sensitivity_d8,45,36,0,1.3698160454822528e-06
+criteo,sensitivity_d16,45,36,0,1.854059807904207e-06
+criteo,sensitivity_d32,45,36,0,1.5088776237348611e-06
+criteo,author_check_criteo,9,6,0,
+criteo,author_native_criteo,9,0,0,

@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+version: 1.0.0
+message: "If you use these research artifacts, please cite the accompanying manuscript."
+title: "Sample-Efficient Post-Training Compression of Field-Weighted Factorization Machines via Analytical Main-Effect Compensation"
+type: software
+authors:
+  - family-names: Merenda
+    given-names: Domenic
+    email: dmerenda@contextspine.com
+repository-code: "https://github.com/domthewop/fwfm-compression"
